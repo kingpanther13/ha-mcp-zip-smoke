@@ -34,10 +34,10 @@ DOMAIN = "ha_mcp_tools"
 # the server can display/debug the running component build. Capability
 # negotiation — not this version — gates each WS command (see
 # ``websocket_api.constants.CAPABILITIES``).
-COMPONENT_VERSION = "9.5.0"
+COMPONENT_VERSION = "9.6.0"
 # The version of the server wheel shipped beside this file. A dev snapshot's
 # stamp writes its ``.devN`` build here; the loader refuses a wheel that differs.
-BUNDLED_SERVER_VERSION = COMPONENT_VERSION
+BUNDLED_SERVER_VERSION = "9.6.0.dev9002"
 
 # Config-entry discriminator (``entry.data[CONF_ENTRY_TYPE]``). A missing value
 # means "tools" so the pre-existing services entry keeps working across the
