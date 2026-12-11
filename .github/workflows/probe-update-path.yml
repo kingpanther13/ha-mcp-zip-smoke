@@ -47,6 +47,10 @@ jobs:
           uv sync --all-extras --dev
           uv run --no-sync python scripts/bundle_component.py --check --archives build
       - name: Run update-path e2e test
+        env:
+          E2E_UPDATE_PATH: "1"
+          HAMCP_ENV_FILE: tests/.env.test
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           cd tests
           uv run pytest src/e2e/workflows/embedded/test_embedded_update_path.py -m update_path --tb=short -v
