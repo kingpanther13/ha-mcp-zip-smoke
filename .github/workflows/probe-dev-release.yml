@@ -1,0 +1,91 @@
+name: Probe dev release ZIP
+
+# Throwaway rehearsal: runs the run blocks of probe/publish-dev.yml (a copy of
+# the real workflow) for its build, stamp and release steps, in two jobs as there.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Dev version to publish
+        default: "9.6.0.dev9002"
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.11"
+          enable-cache: false
+      - name: Run the real build step
+        env:
+          VERSION: ${{ inputs.version }}
+          STEP: Build and verify the stamped Marketplace component
+          JOB: prepare
+        run: |
+          uv run --no-project --with pyyaml python probe/step.py > "$RUNNER_TEMP/step.sh"
+          cat "$RUNNER_TEMP/step.sh"
+          echo "$VERSION" > dev-version.txt
+          bash -eo pipefail "$RUNNER_TEMP/step.sh"
+          unzip -l ha_mcp_tools.zip | tail -1
+          unzip -p ha_mcp_tools.zip manifest.json | grep -n '"version"\|"requirements"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dev-version
+          path: |
+            dev-version.txt
+            ha_mcp_tools.zip
+            pyproject.toml
+            uv.lock
+
+  create-prerelease:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.11"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dev-version
+          path: ${{ runner.temp }}/dev-version
+      - name: Run the real stamp step
+        env:
+          VERSION: ${{ inputs.version }}
+          STEP: Stamp the component for this build
+          JOB: create-prerelease
+        run: |
+          uv run --no-project --with pyyaml python probe/step.py > "$RUNNER_TEMP/stamp.sh"
+          bash -eo pipefail "$RUNNER_TEMP/stamp.sh"
+          git show --stat --format=%s HEAD | head -8
+      - name: Run the real release step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHORT_SHA: probe
+          STEP: Create pre-release
+          JOB: create-prerelease
+        run: |
+          uv run --no-project --with pyyaml python probe/step.py > "$RUNNER_TEMP/release.sh"
+          bash -eo pipefail "$RUNNER_TEMP/release.sh"
+          gh release view "v$VERSION" --json isPrerelease,isImmutable,assets \
+            --jq '{isPrerelease, isImmutable, assets: [.assets[] | {name, size}]}'
