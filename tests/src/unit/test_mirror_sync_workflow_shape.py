@@ -105,9 +105,9 @@ class TestMirrorSyncShape:
             if "name" in job
         }
         assert "Semantic Release" in jobs
-        assert "Publish PyPI (dev channel)" in jobs
+        assert "Create GitHub pre-release" in jobs
         assert 'job="Semantic Release"' in gate
-        assert 'job="Publish PyPI (dev channel)"' in gate
+        assert 'job="Create GitHub pre-release"' in gate
 
     def test_dev_leg_pins_the_version_the_dev_build_uploaded(self) -> None:
         # Recomputing the number in the mirror could name a build PyPI never
@@ -311,9 +311,9 @@ class TestMirrorSyncShape:
         # The release's ZIP carries the bundle; the branch and the tag only pin it.
         bundle = "custom_components/ha_mcp_tools/bundle"
         for ref in ("main", "v99.0.0-dev.7"):
-            assert git("ls-tree", "-r", "--name-only", ref, "--", bundle, cwd=remote) == (
-                f"{bundle}/wheels.json"
-            )
+            assert git(
+                "ls-tree", "-r", "--name-only", ref, "--", bundle, cwd=remote
+            ) == (f"{bundle}/wheels.json")
         stamped = git(
             "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote
         )

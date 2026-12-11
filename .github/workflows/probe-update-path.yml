@@ -1,0 +1,52 @@
+name: Probe update path from a ZIP release
+
+# Throwaway rehearsal: the update-path E2E test with a ZIP release as "stable",
+# once with the test as it was before the fix and once with the fix.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-path:
+    name: update path (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.11"
+          enable-cache: false
+      - name: Make the ZIP pre-release this repository's stable release
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          git tag -f stable v9.6.0.dev9002
+          git show stable:hacs.json
+          test=tests/src/e2e/workflows/embedded/test_embedded_update_path.py
+          if [ "$VARIANT" = before ]; then
+            cp probe/update_path_before.py "$test"
+          else
+            sed -i "s#https://github.com/homeassistant-ai/ha-mcp/releases/download#https://github.com/${GITHUB_REPOSITORY}/releases/download#" "$test"
+            grep -n "^_RELEASES" "$test"
+          fi
+      - name: Install dependencies
+        run: |
+          uv python install 3.14
+          uv sync --all-extras --dev
+          uv run --no-sync python scripts/bundle_component.py --check --archives build
+      - name: Run update-path e2e test
+        run: |
+          cd tests
+          uv run pytest src/e2e/workflows/embedded/test_embedded_update_path.py -m update_path --tb=short -v

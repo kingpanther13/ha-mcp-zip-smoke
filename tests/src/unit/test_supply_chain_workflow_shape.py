@@ -633,7 +633,8 @@ def test_the_dev_release_tags_the_component_stamped_for_its_build() -> None:
     assert build.index("stamp_component_version.py") < build.index(
         "--zip ha_mcp_tools.zip"
     )
-    assert create.rstrip().endswith('"$RUNNER_TEMP/dev-version/ha_mcp_tools.zip"')
+    release = create[create.index('gh release create "$TAG"') :]
+    assert '--prerelease \\\n  "$RUNNER_TEMP/dev-version/ha_mcp_tools.zip"' in release
 
 
 def test_every_release_ships_the_zip_its_hacs_manifest_names() -> None:
@@ -659,12 +660,22 @@ def test_every_release_ships_the_zip_its_hacs_manifest_names() -> None:
     assert f"--archives verify --zip {asset}" in project
     assert "bundle/server.whl" not in project
 
-    mirror = _workflow(_REPO_ROOT / ".github/integration-mirror-workflows/release-on-tag.yml")
+    mirror = _workflow(
+        _REPO_ROOT / ".github/integration-mirror-workflows/release-on-tag.yml"
+    )
     create = next(
         step["run"]
         for step in mirror["jobs"]["release"]["steps"]
         if step.get("name") == "Create release for tag"
     )
+    # The nightly lanes boot what git does not hold: the checkout's bundle is
+    # built, and a release that ships a ZIP is installed from it.
+    lanes = _workflow(_WORKFLOW_DIR / "embedded-component-compatibility.yml")
+    steps = {step.get("name"): step for step in lanes["jobs"]["install"]["steps"]}
+    assert steps["Build the checkout's bundle"]["if"] == "matrix.component == 'master'"
+    unpack = steps["Unpack the release's ZIP"]
+    assert unpack["if"] == "matrix.component == 'release'"
+    assert "gh release download" in unpack["run"] and "unzip -q" in unpack["run"]
     assert 'gh release download "${GITHUB_REF_NAME/-dev./.dev}"' in create
     assert "--repo homeassistant-ai/ha-mcp" in create
     assert '"${ASSET[@]}"' in create
